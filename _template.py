@@ -4,7 +4,7 @@ DAY = 1
 
 
 def main():
-    input_str = load_input(DAY)
+    input_str = load_input(DAY).strip()
     print(input_str)
 
 
