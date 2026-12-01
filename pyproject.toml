@@ -1,0 +1,88 @@
+[project]
+name = "advent2026"
+version = "0.1.0"
+description = "Advent of Code 2026: https://adventofcode.com/2026"
+readme = "README.md"
+requires-python = ">=3.15"
+dependencies = [
+    "numpy>=2.5.5,<3",
+]
+
+[tool.uv]
+exclude-newer = "7 days"
+
+[dependency-groups]
+dev = [
+    "basedpyright>=1.40.2,<2",
+    "ruff~=0.17.6",
+]
+
+[tool.ruff]
+line-length = 120
+indent-width = 4
+show-fixes = true
+
+[tool.ruff.format]
+docstring-code-format = true
+docstring-code-line-length = 80
+
+[tool.ruff.lint]
+# https://docs.astral.sh/ruff/rules/
+select = [
+    "ALL",  # Picks up new rules with updates to ruff
+    # Rules to include even if a parent is listed as ignored:
+    "W605", "D419", "G010", "G101", "G2", "RET501", "RET502", "RET503",
+]
+extend-ignore = [
+    # Explicit conflicts with ruff's auto-formatter:
+    "W191", "E111", "E114", "E117", "D206", "D300", "Q000", "Q001", "Q002", "Q003", "Q004", "COM812", "COM819", "E501",
+    # No need to be so strict on comments:
+    "TD002", "TD003", "FIX", "ERA",
+    # Don't care:
+    "C90", "D", "DOC", "ANN002", "ANN003", "ANN401", "S104", "S113", "S311", "FBT",
+    "CPY", "C408", "EM", "G", "RSE102", "RET", "TC", "PTH123",
+    "PLR09", "PLR2004", "TRY003", "TRY301",
+    # Actually makes code harder to read:
+    "UP015", "PT003", "SIM108",
+    # Just because this are simple scripts:
+    "INP001", "T201", "T203",
+]
+
+[tool.ruff.lint.flake8-annotations]
+suppress-none-returning = true
+suppress-dummy-args = true
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[tool.ruff.lint.isort]
+combine-as-imports = true
+
+[tool.basedpyright]
+typeCheckingMode = "recommended"
+# General behavior
+failOnWarnings = true
+strictListInference = true
+strictDictionaryInference = true
+strictSetInference = true
+analyzeUnannotatedFunctions = true
+strictParameterNoneValue = true
+deprecateTypingAliases = true
+strictGenericNarrowing = true
+allowedUntypedLibraries = [  # Add 3rd-party packages as needed, after confirming they don't have separate type stubs
+    # "google.cloud",  # For example
+]
+# Individual rule adjustments
+reportAny = "hint"
+reportExplicitAny = false
+reportImplicitStringConcatenation = false
+reportIncompatibleUnannotatedOverride = "warning"
+reportPrivateUsage = false  # Covered by ruff
+reportUnannotatedClassAttribute = false
+reportUnknownArgumentType = "hint"
+reportUnknownLambdaType = "hint"
+reportUnknownMemberType = "hint"
+reportUnknownVariableType = "hint"
+reportUnusedCallResult = false
+reportUnusedImport = false  # Covered by ruff
+reportUnusedParameter = false  # Covered by ruff
