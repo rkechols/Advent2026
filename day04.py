@@ -1,7 +1,6 @@
 from utils import load_input
 
 DAY = 4
-# DAY = 99
 
 UNKNOWN = "?"
 
@@ -27,10 +26,15 @@ def _get_min_instructions(code: str) -> int:
 
 def main():
     input_str = load_input(DAY).strip()
-    total = 0
+
+    answer1 = 0
     for code in input_str.splitlines():
-        total += _get_min_instructions(code)
-    print(total)
+        answer1 += _get_min_instructions(code)
+    print(f"{answer1 = }")
+
+    code_full = input_str.replace("\n", "")
+    answer2 = _get_min_instructions(code_full)
+    print(f"{answer2 = }")
 
 
 if __name__ == "__main__":
