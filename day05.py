@@ -1,11 +1,11 @@
 import re
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from typing import override
 
 from utils import load_input
 
 DAY = 5
-# DAY = 99
 
 RE_BUTTON = re.compile(r"\[([^\]]+)]")
 
@@ -15,8 +15,6 @@ RE_DIVIDE = re.compile(r"/(\d+)")
 RE_REPLACE = re.compile(r"(\d+)->(\d+)")
 RE_OCTAL = re.compile("oct")
 RE_BACKSPACE = re.compile("bksp")
-
-MAX_PRESSES = 3
 
 
 class Button(ABC):
@@ -111,21 +109,37 @@ def _parse(input_str: str) -> list[Button]:
     return buttons_parsed
 
 
+def _sum_possibilities(buttons: Sequence[Button], *, max_presses: int | None, max_digits: int | None) -> int:
+    numbers_possible_all = {"0"}
+    numbers_possible_prev = numbers_possible_all
+    presses_used = 0
+    while True:
+        new_options = set[str]()
+        for operand in numbers_possible_prev:
+            for button in buttons:
+                new_number = button.apply(operand)
+                if max_digits is not None and len(new_number) > max_digits:
+                    continue
+                new_options.add(new_number)
+        if new_options.issubset(numbers_possible_all):
+            break
+        numbers_possible_all |= new_options
+        numbers_possible_prev = new_options
+        presses_used += 1
+        if max_presses is not None and presses_used >= max_presses:
+            break
+    return sum(map(int, numbers_possible_all))
+
+
 def main():
     input_str = load_input(DAY).strip()
     buttons = _parse(input_str)
 
-    numbers_possible_all = {"0"}
-    numbers_possible_prev = numbers_possible_all
-    for _ in range(MAX_PRESSES):
-        new_options = set[str]()
-        for operand in numbers_possible_prev:
-            for button in buttons:
-                new_options.add(button.apply(operand))
-        numbers_possible_all |= new_options
-        numbers_possible_prev = new_options
-    total = sum(map(int, numbers_possible_all))
-    print(total)
+    answer1 = _sum_possibilities(buttons, max_presses=3, max_digits=None)
+    print(f"{answer1 = }")
+
+    answer2 = _sum_possibilities(buttons, max_presses=None, max_digits=4)
+    print(f"{answer2 = }")
 
 
 if __name__ == "__main__":
