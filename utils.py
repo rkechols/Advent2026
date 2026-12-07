@@ -14,3 +14,7 @@ def product(iterable: Iterable[int]) -> int:
     for x in iterable:
         p *= x
     return p
+
+
+def format_tuple(loc: tuple[int, ...]) -> str:
+    return ",".join(map(str, loc))
