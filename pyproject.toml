@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.15"
 dependencies = [
     "numpy>=2.5.5,<3",
+    "z3-solver>=5.4.1.0,<5.5",
 ]
 
 [tool.uv]
@@ -70,7 +71,7 @@ strictParameterNoneValue = true
 deprecateTypingAliases = true
 strictGenericNarrowing = true
 allowedUntypedLibraries = [  # Add 3rd-party packages as needed, after confirming they don't have separate type stubs
-    # "google.cloud",  # For example
+    "z3",
 ]
 # Individual rule adjustments
 reportAny = "hint"
