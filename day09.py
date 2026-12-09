@@ -18,7 +18,6 @@ DOWN: Direction = (1, 0)
 LEFT: Direction = (0, -1)
 RIGHT: Direction = (0, 1)
 
-
 ALL_DIRECTIONS = {UP, DOWN, LEFT, RIGHT}
 
 
@@ -52,6 +51,13 @@ class Trace(StrEnum):
                 return {UP, LEFT}
             case Trace.OBSTRUCTION:
                 return set()
+
+    @classmethod
+    def with_directions(cls, directions: set[Direction]) -> Trace:
+        for trace in Trace:
+            if trace.directions == directions:
+                return trace
+        raise ValueError(f"No trace has the given directions: {directions}")
 
     @property
     def cost(self) -> int:
@@ -97,18 +103,37 @@ class Grid:
     def in_bounds(self, location: Location) -> bool:
         return (0 <= location[0] < self.n_rows) and (0 <= location[1] < self.n_cols)
 
+    def get(self, location: Location) -> Trace | None:
+        if not self.in_bounds(location):
+            raise ValueError(f"Location not in-bounds: {location}")
+        return self._grid[location]
+
+    def is_filled(self) -> bool:
+        return all(
+            value is not None
+            for value in self._grid.flatten()
+        )  # fmt: skip
+
+    def all_non_obstruction_locations(self) -> set[Location]:
+        return {
+            (row, col)
+            for row in range(self.n_rows)
+            for col in range(self.n_cols)
+            if self._grid[row, col] != Trace.OBSTRUCTION
+        }  # fmt: skip
+
     @override
     def __str__(self) -> str:
         return "\n".join("".join("." if value is None else str(value) for value in row) for row in self._grid)
 
-    def time_to_print(self) -> int:
+    def cost(self) -> int:
         sum_cost = 0
-        for i in range(self.n_rows):
-            for j in range(self.n_cols):
-                value: Trace | None = self._grid[i, j]
+        for row in range(self.n_rows):
+            for col in range(self.n_cols):
+                value: Trace | None = self._grid[row, col]
                 if value is None or value == Trace.OBSTRUCTION:
                     continue
-                position_factor = 1 + i + (1000 * j)
+                position_factor = 1 + row + (1000 * col)
                 tile_cost = value.cost * position_factor
                 sum_cost += tile_cost
         return sum_cost
@@ -151,6 +176,103 @@ class Grid:
             if not found_new_trace:  # Stop when a full grid pass doesn't resolve any new traces
                 return
 
+    def copy_modify(self, location: Location, trace: Trace) -> Grid:
+        copy_ = Grid(str(self))
+        copy_._grid[location] = trace
+        return copy_
+
+    def get_circuit_members(self, start: Location) -> set[Location]:
+        start_value = self.get(start)
+        if start_value is None or start_value == Trace.OBSTRUCTION:
+            return {start}
+        members = set[Location]()
+        to_check = {start}
+        while len(to_check) > 0:
+            next_to_check = set[Location]()
+            for here in to_check:
+                here_value: Trace | None = self._grid[here]
+                if here_value is None:
+                    continue
+                members.add(here)
+                for direction in here_value.directions:
+                    neighbor = _shift(here, direction)
+                    if not self.in_bounds(neighbor):
+                        raise RuntimeError("Algorithm Error")
+                    if neighbor in members:
+                        continue
+                    next_to_check.add(neighbor)
+            to_check = next_to_check
+        return members
+
+    def find_one_end_of_line(self, start: Location) -> Location | None:
+        start_value = self.get(start)
+        if start_value is None or start_value == Trace.OBSTRUCTION:
+            raise ValueError("Cannot follow a line from an un-repaired tile or an obstruction")
+        used_locations = set[Location]()
+        here = start
+        while True:
+            used_locations.add(here)
+            here_value = self.get(here)
+            if here_value is None:  # Found the end of the line
+                return here
+            if here_value == Trace.OBSTRUCTION:
+                raise RuntimeError("Algorithm Error")
+            next_location: Location | None = None
+            for direction in here_value.directions:
+                neighbor = _shift(here, direction)
+                if neighbor in used_locations:
+                    continue
+                if self._grid[neighbor] is None:
+                    return neighbor  # Found the end of the line; just quit early
+                next_location = neighbor
+            if next_location is None:  # It's a complete circuit with no ends
+                return None
+            here = next_location
+
+
+def _fill_circuit_r(grid: Grid, here: Location) -> Grid | None:
+    grid.resolve()
+    circuit_members = grid.get_circuit_members(here)
+    if grid.is_filled() and circuit_members == grid.all_non_obstruction_locations():
+        return grid  # Solved
+
+    next_loc = grid.find_one_end_of_line(here)
+    if next_loc is None:  # We're in a circuit, but it wasn't a solution
+        return None
+
+    neighbor_directions_known = set[Direction]()
+    neighbor_directions_maybe = set[Direction]()
+    for direction in ALL_DIRECTIONS:
+        neighbor = _shift(next_loc, direction)
+        if not grid.in_bounds(neighbor):
+            continue
+        neighbor_value = grid.get(neighbor)
+        if neighbor_value is None:
+            neighbor_directions_maybe.add(direction)
+        else:
+            for neighbor_direction in neighbor_value.directions:
+                if _shift(neighbor, neighbor_direction) == next_loc:
+                    neighbor_directions_known.add(direction)
+                    break
+    if len(neighbor_directions_known) != 1:
+        return None  # Contradiction
+    neighbor_direction_known = next(iter(neighbor_directions_known))
+    trace_candidates = {
+        Trace.with_directions({neighbor_direction_known, second_direction})
+        for second_direction in neighbor_directions_maybe
+    }
+    for trace_candidate in trace_candidates:
+        grid_modified = grid.copy_modify(next_loc, trace_candidate)
+        if grid_solved := _fill_circuit_r(grid_modified, next_loc):
+            return grid_solved
+    return None
+
+
+def fill_circuit(grid: Grid) -> Grid:
+    if grid_solved := _fill_circuit_r(grid, (0, 0)):
+        return grid_solved
+    raise RuntimeError("Failed to fill circuit")
+
 
 def main():
     input_str = load_input(DAY).strip()
@@ -158,8 +280,13 @@ def main():
 
     grid.resolve()
     print(grid)
-    answer1 = grid.time_to_print()
+    answer1 = grid.cost()
     print(f"{answer1 = }")
+
+    grid_filled = fill_circuit(grid)
+    print(grid_filled)
+    answer2 = grid_filled.cost()
+    print(f"{answer2 = }")
 
 
 if __name__ == "__main__":
