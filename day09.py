@@ -78,6 +78,12 @@ class Trace(StrEnum):
                 raise ValueError("Cannot print obstruction")
 
 
+class CircuitState(StrEnum):
+    FULL_COVERAGE = "FULL_COVERAGE"
+    NON_COVERING = "NON_COVERING"
+    NO_CIRCUITS = "NO_CIRCUITS"
+
+
 class Grid:
     def __init__(self, grid: str):
         super().__init__()
@@ -107,12 +113,6 @@ class Grid:
         if not self.in_bounds(location):
             raise ValueError(f"Location not in-bounds: {location}")
         return self._grid[location]
-
-    def is_filled(self) -> bool:
-        return all(
-            value is not None
-            for value in self._grid.flatten()
-        )  # fmt: skip
 
     def all_non_obstruction_locations(self) -> set[Location]:
         return {
@@ -181,28 +181,30 @@ class Grid:
         copy_._grid[location] = trace
         return copy_
 
-    def get_circuit_members(self, start: Location) -> set[Location]:
+    def get_circuit_members(self, start: Location) -> set[Location] | None:
         start_value = self.get(start)
         if start_value is None or start_value == Trace.OBSTRUCTION:
-            return {start}
+            return None
         members = set[Location]()
-        to_check = {start}
-        while len(to_check) > 0:
-            next_to_check = set[Location]()
-            for here in to_check:
-                here_value: Trace | None = self._grid[here]
-                if here_value is None:
+        here = start
+        while True:
+            members.add(here)
+            here_value = self.get(here)
+            if here_value is None:  # Found the end of the line
+                return None
+            if here_value == Trace.OBSTRUCTION:
+                raise RuntimeError("Algorithm Error")
+            next_location: Location | None = None
+            for direction in here_value.directions:
+                neighbor = _shift(here, direction)
+                if neighbor in members:
                     continue
-                members.add(here)
-                for direction in here_value.directions:
-                    neighbor = _shift(here, direction)
-                    if not self.in_bounds(neighbor):
-                        raise RuntimeError("Algorithm Error")
-                    if neighbor in members:
-                        continue
-                    next_to_check.add(neighbor)
-            to_check = next_to_check
-        return members
+                if self._grid[neighbor] is None:
+                    return None  # Found the end of the line; just quit early
+                next_location = neighbor
+            if next_location is None:  # It's a complete circuit with no ends
+                return members
+            here = next_location
 
     def find_one_end_of_line(self, start: Location) -> Location | None:
         start_value = self.get(start)
@@ -229,12 +231,33 @@ class Grid:
                 return None
             here = next_location
 
+    def check_circuit_state(self) -> CircuitState:
+        circuit_members_from_start = self.get_circuit_members((0, 0))
+        if circuit_members_from_start == self.all_non_obstruction_locations():
+            return CircuitState.FULL_COVERAGE
+        if circuit_members_from_start is not None:  # It is still a closed circuit, just not covering the grid
+            return CircuitState.NON_COVERING
+        checked = {(0, 0)}
+        for row in range(self.n_rows):
+            for col in range(self.n_cols):
+                here: Location = row, col
+                if here in checked:
+                    continue
+                if self.get_circuit_members(here) is not None:
+                    return CircuitState.NON_COVERING
+                checked.add(here)
+        return CircuitState.NO_CIRCUITS
+
 
 def _fill_circuit_r(grid: Grid, here: Location) -> Grid | None:
     grid.resolve()
-    circuit_members = grid.get_circuit_members(here)
-    if grid.is_filled() and circuit_members == grid.all_non_obstruction_locations():
-        return grid  # Solved
+
+    circuit_state = grid.check_circuit_state()
+    if circuit_state == CircuitState.FULL_COVERAGE:  # Solved
+        return grid
+    elif circuit_state == CircuitState.NON_COVERING:  # Bad upstream choice, now unsolvable
+        return None
+    # else (NO_CIRCUITS) --> continue the search
 
     next_loc = grid.find_one_end_of_line(here)
     if next_loc is None:  # We're in a circuit, but it wasn't a solution
