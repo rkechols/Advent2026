@@ -1,5 +1,6 @@
 import itertools
 from collections import defaultdict
+from collections.abc import Iterable
 from typing import override
 
 import numpy as np
@@ -7,6 +8,7 @@ import numpy as np
 from utils import load_input, product
 
 DAY = 10
+# DAY = 99
 
 ROBOT = "@"
 CRYSTAL = "#"
@@ -26,6 +28,13 @@ ALL_DIRECTIONS = {UP, DOWN, LEFT, RIGHT}
 
 def _shift(location: Location, direction: Direction) -> Location:
     return location[0] + direction[0], location[1] + direction[1]
+
+
+type Scenario = tuple[Location, ...]
+
+
+def _standardize_scenario(scenario: Iterable[Location]) -> Scenario:
+    return tuple(sorted(scenario))
 
 
 class Region:
@@ -83,7 +92,7 @@ class Region:
             segments.append(segment)
         return counts
 
-    def _min_moves_to_shelter(self, start: Location) -> int:
+    def _min_moves_to_shelter_individual(self, start: Location) -> int:
         visited = set[Location]()
         to_check = {start}
         for step in itertools.count():
@@ -92,6 +101,7 @@ class Region:
                 visited.add(here)
                 here_value = str(self._grid[here])
                 if here_value == SHELTER:
+                    print(f"{step = }")
                     return step
                 for direction in ALL_DIRECTIONS:
                     neighbor = _shift(here, direction)
@@ -103,17 +113,51 @@ class Region:
             to_check = next_to_check
         raise RuntimeError("Algorithm Error: never found shelter")
 
-    def get_min_moves_to_shelters(self) -> int:
+    def get_min_moves_to_shelters_individual(self) -> int:
         # Assumes 1 Robot per segment, which can be checked with `count_per_segment`
-        return sum(self._min_moves_to_shelter(robot) for robot in self.find(ROBOT))
+        return sum(self._min_moves_to_shelter_individual(robot) for robot in self.find(ROBOT))
+
+    def get_min_moves_to_shelters_broadcast(self) -> int:
+        robots = _standardize_scenario(self.find(ROBOT))
+        win_scenario = _standardize_scenario(self.find(SHELTER))
+        # Track a set of "alternate universes";
+        # where all the robots could be at the current step, given any possible broadcast history
+        scenarios = {robots}
+        all_scenarios_seen = set[Scenario]()
+        for step in itertools.count():
+            # Check if we have a solution
+            for scenario in scenarios:
+                if scenario == win_scenario:
+                    print(f"{step = }")
+                    return step
+            # Advance one timestep
+            new_scenarios = set[Scenario]()
+            for scenario in scenarios:
+                all_scenarios_seen.add(scenario)
+                for direction in ALL_DIRECTIONS:
+                    new_robot_locations = set[Location]()
+                    for robot in scenario:
+                        robot_new = _shift(robot, direction)
+                        if self._grid[robot_new] == CRYSTAL:
+                            robot_new = robot  # Trying to move into a wall means the robot stays put
+                        new_robot_locations.add(robot_new)
+                    new_scenario = _standardize_scenario(new_robot_locations)
+                    if new_scenario in all_scenarios_seen:  # This movement would just waste time
+                        continue
+                    new_scenarios.add(new_scenario)
+            scenarios = new_scenarios
+        raise RuntimeError("Algorithm Error: never found all shelters at once")
 
 
 def main():
     input_str = load_input(DAY).strip()
     regions = [Region(s) for s in input_str.split("\n\n")]
 
-    answer1 = product(r.get_min_moves_to_shelters() for r in regions)
+    answer1 = product(r.get_min_moves_to_shelters_individual() for r in regions)
     print(f"{answer1 = }")
+
+    answer2 = product(r.get_min_moves_to_shelters_broadcast() for r in regions)
+    print(f"{answer2 = }")
 
 
 if __name__ == "__main__":
