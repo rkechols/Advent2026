@@ -3,9 +3,14 @@ import re
 from abc import ABC, abstractmethod
 from typing import Literal, override
 
+from tqdm import tqdm
+
 from utils import load_input
 
 DAY = 11
+# DAY = 99
+
+TARGET = 2026
 
 
 @dataclasses.dataclass
@@ -39,6 +44,10 @@ class Instruction(ABC):
     def execute(self, acc: int) -> int:
         raise NotImplementedError("Child class must implement")
 
+    @abstractmethod
+    def inverse(self, acc_out: int) -> set[int]:
+        raise NotImplementedError("Child class must implement")
+
 
 @dataclasses.dataclass
 class Add(Instruction):
@@ -50,6 +59,18 @@ class Add(Instruction):
             return acc
         return acc + self.addend
 
+    @override
+    def inverse(self, acc_out: int) -> set[int]:
+        acc_in = acc_out - self.addend  # Input value, if the rule did take effect
+        if self.condition is None:
+            return {acc_in}
+        options = set[int]()
+        if self.condition.is_satisfied(acc_in):
+            options.add(acc_in)
+        if not self.condition.is_satisfied(acc_out):
+            options.add(acc_out)
+        return options
+
 
 @dataclasses.dataclass
 class Subtract(Instruction):
@@ -60,6 +81,18 @@ class Subtract(Instruction):
         if self.condition is not None and not self.condition.is_satisfied(acc):
             return acc
         return self.minuend - acc
+
+    @override
+    def inverse(self, acc_out: int) -> set[int]:
+        acc_in = self.minuend - acc_out  # Input value, if the rule did take effect
+        if self.condition is None:
+            return {acc_in}
+        options = set[int]()
+        if self.condition.is_satisfied(acc_in):
+            options.add(acc_in)
+        if not self.condition.is_satisfied(acc_out):
+            options.add(acc_out)
+        return options
 
 
 def main():
@@ -76,10 +109,22 @@ def main():
             raise RuntimeError(f"Failed to parse line: {line!r}")
         instructions.append(instruction)
 
-    acc = 2026
+    acc = TARGET
     for instruction in instructions:
         acc = instruction.execute(acc)
-    print(f"{acc = }")
+    answer1 = acc
+    print(f"{answer1 = }")
+
+    acc_options = {TARGET}
+    progress = tqdm(reversed(instructions), total=len(instructions))
+    for instruction in progress:
+        progress.set_description(f"{len(acc_options) = }")
+        acc_options_new = set[int]()
+        for acc in acc_options:
+            acc_options_new.update(instruction.inverse(acc))
+        acc_options = acc_options_new
+    answer2 = len(acc_options)
+    print(f"{answer2 = }")
 
 
 if __name__ == "__main__":
